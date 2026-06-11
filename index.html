@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mr Data | Cloud Storage Teacher</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="stage" aria-label="Mr Data robot teacher">
+        <div class="brandbar">
+          <div>
+            <p class="eyebrow">NEXTDC S3 Student Lab</p>
+            <h1>Ask Mr Data</h1>
+          </div>
+          <div class="status-pill" id="modePill">Demo Mode</div>
+        </div>
+
+        <div class="teacher-zone">
+          <div class="halo" aria-hidden="true"></div>
+          <div class="robot" id="robot" data-state="idle" aria-label="Mr Data">
+            <div class="antenna">
+              <span></span>
+            </div>
+            <div class="head">
+              <div class="visor">
+                <span class="eye eye-left"></span>
+                <span class="eye eye-right"></span>
+              </div>
+              <div class="cheek left"></div>
+              <div class="cheek right"></div>
+            </div>
+            <div class="neck"></div>
+            <div class="body">
+              <div class="core">
+                <span></span>
+              </div>
+              <div class="badge">Mr Data</div>
+            </div>
+            <div class="arm arm-left"></div>
+            <div class="arm arm-right"></div>
+          </div>
+
+          <div class="teacher-card">
+            <p class="teacher-name">Mr Data</p>
+            <h2>你的 Cloud Storage 机器人老师</h2>
+            <p>
+              问我任何关于 Cloud Storage、Cloud Computing、AI、Data Centre、Uptime、
+              Cyber Security 或 Sustainability 的问题。
+            </p>
+            <div class="state-row">
+              <span class="state-dot"></span>
+              <span id="stateText">Ready to teach</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="chat-panel" aria-label="Chat with Mr Data">
+        <div class="chat-header">
+          <div>
+            <p class="eyebrow">Student Q&A</p>
+            <h2>Cloud Questions</h2>
+          </div>
+          <button class="ghost-button" id="resetButton" type="button">Reset</button>
+        </div>
+
+        <div class="suggestions" aria-label="Suggested questions">
+          <button type="button">Cloud Storage 和手机相册有什么关系？</button>
+          <button type="button">AI 为什么需要 Data Centres？</button>
+          <button type="button">Uptime 是什么意思？</button>
+          <button type="button">PUE 和 Sustainability 有什么关系？</button>
+        </div>
+
+        <div class="messages" id="messages" aria-live="polite">
+          <article class="message bot">
+            <span class="avatar">M</span>
+            <div>
+              <p>
+                Hi，我是 <strong>Mr Data</strong>。你可以用中文问我，也可以混合 English technical terms。
+                例如：什么是 Cloud Storage？为什么 AI 需要 Data Centre？
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <form class="composer" id="chatForm">
+          <label class="sr-only" for="questionInput">Ask Mr Data</label>
+          <textarea
+            id="questionInput"
+            rows="2"
+            placeholder="输入你的问题，例如：Cloud Storage 为什么比存在手机里更方便？"
+          ></textarea>
+          <button type="submit" id="sendButton">Ask</button>
+        </form>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
