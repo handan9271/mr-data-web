@@ -18,6 +18,76 @@ function fallbackAnswer(question) {
   return "这是一个很好的问题。你可以从这条链路理解：Student Life → AI → Cloud Computing → Data Centres → Digital Economy。Cloud Storage 让数据不只存在本地设备，而是通过网络连接到可靠的数据中心。";
 }
 
+const SYSTEM_PROMPT =
+  "You are Mr Data, a friendly Chinese-speaking robot teacher for Chinese international school students aged 13-18. Explain cloud storage, cloud computing, AI infrastructure, data centres, uptime, cybersecurity, and sustainability in simple Chinese. Keep English technical terms in English. Do not over-explain engineering details. Connect ideas to student life, AI, apps, and digital economy.";
+
+// Reliability tuning. Timeout is kept below the typical ~30s gateway timeout so we
+// fail fast and return our own answer instead of letting the platform return "Bad Gateway".
+const REQUEST_TIMEOUT_MS = 18000;
+const MAX_ATTEMPTS = 2; // 1 try + 1 retry on transient failure
+const RETRY_DELAY_MS = 600;
+
+// History tuning: keep the request light so long conversations stay fast and stable.
+const HISTORY_MAX_MESSAGES = 4;
+const HISTORY_MAX_CHARS = 2500;
+const MESSAGE_MAX_CHARS = 1200;
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Slide a small, char-bounded window over the conversation so each request to
+// DeepSeek stays light — older turns are dropped rather than piling up.
+function trimHistory(history) {
+  const trimmed = [];
+  let total = 0;
+  for (let i = history.length - 1; i >= 0 && trimmed.length < HISTORY_MAX_MESSAGES; i--) {
+    const item = history[i];
+    if (!item || typeof item.content !== "string" || !item.role) continue;
+    let content = item.content;
+    if (content.length > MESSAGE_MAX_CHARS) {
+      content = `${content.slice(0, MESSAGE_MAX_CHARS)}…`;
+    }
+    if (trimmed.length > 0 && total + content.length > HISTORY_MAX_CHARS) break;
+    trimmed.unshift({ role: item.role, content });
+    total += content.length;
+  }
+  return trimmed;
+}
+
+async function requestDeepSeek(messages, apiKey) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: "deepseek-chat",
+        messages,
+        temperature: 0.6,
+        max_tokens: 650,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(`DeepSeek API error ${response.status}: ${text.slice(0, 200)}`);
+    }
+
+    const data = await response.json();
+    const answer = data?.choices?.[0]?.message?.content;
+    if (!answer) throw new Error("DeepSeek returned an empty answer.");
+    return answer;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function askDeepSeek(question, history) {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
@@ -25,39 +95,23 @@ async function askDeepSeek(question, history) {
   }
 
   const messages = [
-    {
-      role: "system",
-      content:
-        "You are Mr Data, a friendly Chinese-speaking robot teacher for Chinese international school students aged 13-18. Explain cloud storage, cloud computing, AI infrastructure, data centres, uptime, cybersecurity, and sustainability in simple Chinese. Keep English technical terms in English. Do not over-explain engineering details. Connect ideas to student life, AI, apps, and digital economy.",
-    },
-    ...history.slice(-6),
+    { role: "system", content: SYSTEM_PROMPT },
+    ...trimHistory(history),
     { role: "user", content: question },
   ];
 
-  const response = await fetch("https://api.deepseek.com/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: "deepseek-chat",
-      messages,
-      temperature: 0.6,
-      max_tokens: 650,
-    }),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`DeepSeek API error ${response.status}: ${text.slice(0, 300)}`);
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const answer = await requestDeepSeek(messages, apiKey);
+      return { answer, mode: "deepseek" };
+    } catch (error) {
+      console.error(`DeepSeek attempt ${attempt}/${MAX_ATTEMPTS} failed: ${error.message}`);
+      if (attempt < MAX_ATTEMPTS) await delay(RETRY_DELAY_MS);
+    }
   }
 
-  const data = await response.json();
-  return {
-    answer: data?.choices?.[0]?.message?.content || fallbackAnswer(question),
-    mode: "deepseek",
-  };
+  // Every attempt failed — degrade gracefully (Fault Tolerance) instead of throwing.
+  return { answer: fallbackAnswer(question), mode: "fallback" };
 }
 
 export default async function handler(req, res) {

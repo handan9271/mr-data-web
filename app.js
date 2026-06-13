@@ -51,19 +51,33 @@ async function askMrData(question) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, history }),
     });
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data.error || "Mr Data is not available.");
+
+    // Read as text first: a gateway 502 returns "Bad Gateway", not JSON, and
+    // calling response.json() on that would throw and break the chat.
+    const raw = await response.text();
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = null;
+    }
+
+    if (!response.ok || !data || typeof data.answer !== "string") {
+      throw new Error(data?.error || `服务暂时不可用 (${response.status})`);
     }
 
     setState("speaking");
     addMessage("bot", data.answer);
-    modePill.textContent = data.mode === "deepseek" ? "DeepSeek Live" : "Demo Mode";
+    modePill.textContent = data.mode === "deepseek" ? "DeepSeek Live" : "本地模式";
     history.push({ role: "user", content: question });
     history.push({ role: "assistant", content: data.answer });
   } catch (error) {
     setState("speaking");
-    addMessage("bot", `我现在无法连接 AI 服务，但可以继续用本地模式帮助你。错误信息：${error.message}`);
+    addMessage(
+      "bot",
+      "AI 老师暂时有点忙（云端 Data Centre 繁忙），请过几秒再问一次 🙂 这正是我们要讲的 Uptime 和 Fault Tolerance。"
+    );
+    console.error("askMrData failed:", error);
   } finally {
     sendButton.disabled = false;
     setTimeout(() => setState("idle"), 900);
